@@ -1,4 +1,5 @@
-# Ajoutez cette ligne dans ~/.codex/config.toml (macOS) ou %USERPROFILE%\.codex\config.toml (Windows) :
-# (Adaptez le chemin sur Windows, ex: ["python", "C:\\Users\\Pierre\\pworks-02\\bridge\\notify_state.py", "--mode", "codex"])
+# === macOS (~/.codex/config.toml) ===
+notify = ["/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh", "--mode", "codex"]
 
-notify = ["python3", "/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py", "--mode", "codex"]
+# === Windows (%USERPROFILE%\.codex\config.toml) — décommentez cette ligne et commentez celle du dessus ===
+# notify = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\pworks-02-ai-signal\\plug_and_play\\windows\\pworks_send.ps1", "-Mode", "codex", "-Arg"]

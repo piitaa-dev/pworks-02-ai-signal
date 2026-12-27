@@ -1,6 +1,6 @@
-# P / WORKS 02 — Feu de Signalisation IA (`Crafted to Work.`)
+# P / WORKS 02 — Feu de Signalisation IA Plug & Play (`Crafted to Work.`)
 
-Un feu de signalisation de bureau minimaliste imprimé en 3D (Bambu Lab P2S), pincé bord à bord (`0,0 mm`) sur le coin supérieur droit de votre écran, qui affiche en temps réel l'état de vos agents IA (**Claude Code**, **OpenAI Codex CLI** et **Google Antigravity**).
+Un feu de signalisation de bureau minimaliste imprimé en 3D (Bambu Lab P2S), pincé bord à bord (`0,0 mm`) sur le coin supérieur droit de votre écran, qui affiche en temps réel l'état de **Claude Code**, **OpenAI Codex CLI** et **Google Antigravity** — **sans aucun logiciel ni script à lancer en arrière-plan sur macOS ou Windows**.
 
 ```text
   🔴 ROUGE   (respiration douce)  → Un agent réfléchit / exécute une tâche
@@ -8,65 +8,54 @@ Un feu de signalisation de bureau minimaliste imprimé en 3D (Bambu Lab P2S), pi
   🟢 VERT    (fixe permanent)     → Tous vos agents sont disponibles
 ```
 
-Priorité automatique multi-agents : **`ORANGE > ROUGE > VERT`**.
+Priorité multi-agents **embarquée directement dans l'ESP32-C3** : **`ORANGE > ROUGE > VERT`** (+ timeout sécurité 10 min).
 
 ---
 
-## Architecture en un coup d'œil
+## Architecture Plug & Play USB-C (Mode principal — Zéro daemon !)
 
 ```text
 [ Claude Code ] ──┐
-[ Codex CLI   ] ──┼─► notify_state.py (< 15 ms) ─► [ pworks_bridge.py ] ─► USB-C Série (prioritaire)
-[ Antigravity ] ──┘                                 (127.0.0.1:47821)    └─► Bluetooth BLE (secours)
-                                                                                   │
-                                                                                   ▼
-                                                                      [ ESP32-C3 SuperMini ]
-                                                                       GPIO4 ─ 330 Ω ─ 3× WS2812B
+[ Codex CLI   ] ──┼─► plug_and_play/ (sh natif Mac ou PowerShell natif Win)
+[ Antigravity ] ──┘            │  (Zéro Python, zéro installation, zéro processus en fond)
+                               ▼
+                 USB-C direct (PC ou hub USB de l'écran Dell Thunderbolt)
+                               │
+                               ▼
+                  [ ESP32-C3 SuperMini ]
+                   Arbitrage ORANGE > ROUGE > VERT embarqué
+                   GPIO4 ─ 330 Ω ─ 3× WS2812B
 ```
 
-- **1 seul firmware** sur l'ESP32-C3 (`firmware/pworks02_signal/pworks02_signal.ino`) : vous ne reflashez jamais la carte.
-- **1 pont universel macOS & Windows** (`bridge/pworks_bridge.py`) : connexion **Hybride Auto** (USB-C Série → Bluetooth BLE → mode Simulateur sans matériel).
-- **3 adaptateurs prêts à l'emploi** (`adapters/claude-code`, `adapters/codex`, `adapters/antigravity`).
+- **Rien à lancer le matin :** branchez le câble USB-C du feu à l'arrière de votre écran Dell (relié en Thunderbolt au Dell Pro 16" ou au Mac) et il fonctionne immédiatement.
+- **Zéro dépendance sur PC pro Windows :** `plug_and_play/windows/pworks_send.ps1` utilise uniquement PowerShell + `.NET` natifs de Windows (détection auto du port COM Espressif `VID_303A`).
+- **Mode Simulateur & Bluetooth BLE conservés en bonus** dans `bridge/` si vous voulez tester sans carte (`python3 bridge/pworks_bridge.py --simulate`) ou piloter en sans-fil BLE plus tard.
 
 ---
 
-## Démarrage rapide (dès aujourd'hui, même avant la soudure !)
+## Installation rapide (3 étapes, 1 seule fois)
 
-### 1. Tester en mode Simulateur (zéro installation)
-Ouvrez un terminal dans ce dossier :
+### 1. Flasher l'ESP32-C3 SuperMini
+1. Ouvrez `firmware/pworks02_signal/pworks02_signal.ino` dans **Arduino IDE**.
+2. Installez **Adafruit NeoPixel** (*Gestionnaire de bibliothèques*).
+3. Sélectionnez **ESP32C3 Dev Module** et activez **Tools → USB CDC On Boot: Enabled**.
+4. Cliquez sur **Téléverser**.
+
+### 2. Activer les hooks de vos agents (copier-coller 1 fois)
+- **Claude Code :** fusionnez `adapters/claude-code/settings_hooks.json` *(Mac)* ou `settings_hooks_windows.json` *(Windows)* dans `~/.claude/settings.json`.
+- **Google Antigravity :** copiez `adapters/antigravity/hooks.json` *(Mac)* ou `hooks_windows.json` *(Windows)* dans `~/.gemini/config/hooks.json`.
+- **OpenAI Codex CLI :** ajoutez la ligne de `adapters/codex/config_snippet.toml` dans `~/.codex/config.toml`.
+
+### 3. Tester dès aujourd'hui avant la soudure (mode Simulateur)
 ```bash
+# Terminal 1 : feu virtuel
 python3 bridge/pworks_bridge.py --simulate
-```
-Dans un second terminal, lancez la démonstration multi-agents :
-```bash
+# Terminal 2 : scénario multi-agents
 python3 bridge/test_demo.py
 ```
-
-### 2. Installer les bibliothèques pour le vrai boîtier (USB-C + Bluetooth)
-```bash
-python3 -m venv .venv
-source .venv/bin/activate        # Sur Windows : .venv\Scripts\activate
-pip install -r bridge/requirements.txt
-python3 bridge/pworks_bridge.py  # Mode Hybride Auto (USB-C puis BLE)
-```
-
-### 3. Flasher l'ESP32-C3 SuperMini
-1. Ouvrez `firmware/pworks02_signal/pworks02_signal.ino` dans **Arduino IDE**.
-2. Installez la bibliothèque **Adafruit NeoPixel** (*Gestionnaire de bibliothèques*).
-3. Choisissez la carte **ESP32C3 Dev Module** et activez **Tools → USB CDC On Boot: Enabled** *(indispensable pour l'USB-C Série !)*.
-4. Cliquez sur **Téléverser**.
 
 ---
 
 ## Guides pédagogiques (débutant)
-- [docs/01_COMPRENDRE_LA_TECHNO.md](docs/01_COMPRENDRE_LA_TECHNO.md) — Comprendre simplement l'ESP32-C3, les WS2812B, le BLE, l'USB Série, le pont HTTP et les Hooks.
-- [docs/02_GUIDE_GIT_DEBUTANT.md](docs/02_GUIDE_GIT_DEBUTANT.md) — Comprendre Git et GitHub en 5 minutes + mémo des commandes essentielles.
-
----
-
-## Structure du projet
-- `design_v_vertical_monitor/` — CAO paramétrique Build123d (Rev 5) & STL prêts pour Bambu Studio.
-- `firmware/pworks02_signal/` — Firmware Arduino C++ unique pour l'ESP32-C3 SuperMini.
-- `bridge/` — Pont universel Python 3 (Hybride USB-C / BLE / Simulateur) + script de notification.
-- `adapters/` — Fichiers de configuration pour **Claude Code**, **Codex** et **Antigravity**.
-- `docs/` — Guides techniques et Git expliqués simplement.
+- [docs/01_COMPRENDRE_LA_TECHNO.md](docs/01_COMPRENDRE_LA_TECHNO.md) — Comprendre l'ESP32-C3, les WS2812B, l'USB-C Plug & Play, le BLE et les Hooks.
+- [docs/02_GUIDE_GIT_DEBUTANT.md](docs/02_GUIDE_GIT_DEBUTANT.md) — Comprendre Git & GitHub + les 5 commandes du quotidien.

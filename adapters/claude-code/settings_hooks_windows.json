@@ -1,0 +1,56 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\pworks-02-ai-signal\\plug_and_play\\windows\\pworks_send.ps1\" -Mode claude -Arg RED"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\pworks-02-ai-signal\\plug_and_play\\windows\\pworks_send.ps1\" -Mode claude -Arg RED"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\pworks-02-ai-signal\\plug_and_play\\windows\\pworks_send.ps1\" -Mode claude -Arg ORANGE"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\pworks-02-ai-signal\\plug_and_play\\windows\\pworks_send.ps1\" -Mode claude -Arg ORANGE"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\pworks-02-ai-signal\\plug_and_play\\windows\\pworks_send.ps1\" -Mode claude -Arg GREEN"
+          }
+        ]
+      }
+    ]
+  }
+}

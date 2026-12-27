@@ -4,14 +4,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+        "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode antigravity",
         "timeout": 5
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+        "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode antigravity",
         "timeout": 5
       }
     ],
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode antigravity",
             "timeout": 5
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode antigravity",
             "timeout": 5
           }
         ]
@@ -42,7 +42,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+        "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode antigravity",
         "timeout": 5
       }
     ]

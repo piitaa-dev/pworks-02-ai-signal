@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state RED"
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode claude RED"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state RED"
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode claude RED"
           }
         ]
       }
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state ORANGE"
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode claude ORANGE"
           }
         ]
       }
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state ORANGE"
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode claude ORANGE"
           }
         ]
       }
@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state GREEN"
+            "command": "\"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/plug_and_play/macos/pworks_send.sh\" --mode claude GREEN"
           }
         ]
       }

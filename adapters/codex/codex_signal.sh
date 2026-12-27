@@ -1,15 +1,12 @@
-#!/usr/bin/env bash
-# Wrapper léger pour OpenAI Codex CLI (macOS / Linux) :
-# Passe automatiquement le feu au ROUGE pendant que Codex tourne,
-# puis repasse au VERT dès que vous quittez ou qu'un tour se termine (via notify).
-#
-# Astuce : ajoutez dans ~/.zshrc :
+#!/bin/sh
+# Wrapper Plug & Play pour OpenAI Codex CLI (macOS — zéro Python, zéro daemon !)
+# Ajoutez dans ~/.zshrc :
 #   alias codex='"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/adapters/codex/codex_signal.sh"'
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-NOTIFY="$SCRIPT_DIR/../../bridge/notify_state.py"
+SEND="$SCRIPT_DIR/../../plug_and_play/macos/pworks_send.sh"
 
-python3 "$NOTIFY" --mode direct --agent codex --state RED
-trap 'python3 "$NOTIFY" --mode direct --agent codex --state GREEN' EXIT
+"$SEND" --mode direct CODEX:RED
+trap '"$SEND" --mode direct CODEX:GREEN' EXIT
 
 command codex "$@"

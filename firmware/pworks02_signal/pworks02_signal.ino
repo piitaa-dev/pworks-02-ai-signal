@@ -1,29 +1,36 @@
 /*
  * ============================================================================
- *  P / WORKS 02 — Feu de Signalisation IA (ESP32-C3 SuperMini + 3x WS2812B)
+ *  P / WORKS 02 — Feu de Signalisation IA Plug & Play (ESP32-C3 + 3x WS2812B)
  *  "Crafted to Work."
  * ============================================================================
+ *
+ *  MODE PLUG & PLAY USB-C (ZÉRO LOGICIEL EN ARRIÈRE-PLAN SUR MAC & WINDOWS) :
+ *    L'arbitrage multi-agents (ORANGE > ROUGE > VERT + timeout 10 min) tourne
+ *    DIRECTEMENT dans cette puce ESP32-C3 !
+ *    Les hooks Claude Code, Codex et Antigravity envoient simplement leur état
+ *    sur le port USB-C (ex: "CLAUDE:RED", "AGY:ORANGE", "CODEX:GREEN").
  *
  *  CÂBLAGE MATÉRIEL :
  *    - ESP32-C3 5V    ---> 5V des 3 LEDs WS2812B
  *    - ESP32-C3 GND   ---> GND des 3 LEDs WS2812B
  *    - ESP32-C3 GPIO4 ---> Résistance 330 Ω ---> DIN de la 1re LED (en bas)
- *                          puis DOUT ---> DIN vers la LED du milieu ---> haut
+ *                          puis DOUT ---> DIN vers milieu ---> haut
  *
  *  RÉGLAGES ARDUINO IDE (INDISPENSABLE POUR ESP32-C3 SUPERMINI) :
  *    1. Bibliothèque à installer : "Adafruit NeoPixel" (par Adafruit)
- *       (Bluetooth BLE est déjà inclus dans le pack officiel "esp32" d'Espressif)
- *    2. Outils -> Type de carte  : "ESP32C3 Dev Module"
- *    3. Outils -> USB CDC On Boot: "Enabled"  <-- IMPORTANT pour l'USB-C Série !
+ *    2. Outils -> Type de carte   : "ESP32C3 Dev Module"
+ *    3. Outils -> USB CDC On Boot : "Enabled"  <-- OBLIGATOIRE pour USB-C Plug & Play !
  *
- *  COMMANDES TEXTE ACCEPTÉES (identiques en USB-C Série 115200 ET en Bluetooth BLE) :
- *    RED         -> Feu Rouge respirant lent (agent réfléchit / travaille)
- *    ORANGE      -> Feu Orange pulsant doux  (agent attend votre réponse)
- *    GREEN       -> Feu Vert fixe permanent  (agent disponible)
- *    DEMO        -> Défilement automatique Rouge -> Orange -> Vert (3 s chacun)
- *    OFF         -> Extinction manuelle
- *    BRIGHT:90   -> Règle la luminosité globale entre 5 et 255 (défaut : 90 ≈ 35 %)
- *    PING        -> Répond "PONG PWORKS-02" (détection auto du port USB-C)
+ *  COMMANDES TEXTE ACCEPTÉES (USB-C Série 115200 bauds ET Bluetooth BLE) :
+ *    CLAUDE:RED     -> Agent CLAUDE travaille (Rouge respirant)
+ *    AGY:ORANGE     -> Agent Antigravity attend ta réponse (Orange pulsant, PRIORITAIRE !)
+ *    CODEX:GREEN    -> Agent Codex disponible
+ *    RED / ORANGE / GREEN -> Raccourcis globaux (compatibles mode pont / test manuel)
+ *    DEMO           -> Défilement automatique Rouge -> Orange -> Vert (3 s chacun)
+ *    OFF            -> Extinction manuelle
+ *    BRIGHT:90      -> Luminosité globale entre 5 et 255 (défaut : 90 ≈ 35 %)
+ *    PING           -> Répond "PONG PWORKS-02" (détection auto du port USB-C)
+ *    STATUS         -> Affiche l'état de chaque agent et la couleur retenue
  * ============================================================================
  */
 
@@ -36,12 +43,12 @@
 #include <math.h>
 
 // ============================================================================
-// 1. CONFIGURATION MATÉRIELLE (modifie ici si tu changes de broche ou d'ordre)
+// 1. CONFIGURATION MATÉRIELLE
 // ============================================================================
 #define LED_PIN           4    // Broche DATA reliée via la résistance 330 Ω
 #define NUM_LEDS          3    // Nombre total de LEDs WS2812B
 
-// Ordre de câblage dans le boîtier (du bas vers le haut, le plus court depuis l'ESP32) :
+// Ordre de câblage dans le boîtier (du bas vers le haut, le plus court depuis l'ESP32).
 // Si tu as soudé du HAUT vers le BAS, inverse simplement 0 et 2 ci-dessous !
 #define LED_INDEX_GREEN   0    // Feu du BAS    (Vert)
 #define LED_INDEX_ORANGE  1    // Feu du MILIEU (Orange)
@@ -50,96 +57,235 @@
 // Luminosité par défaut : 90 / 255 ≈ 35 % (confortable à côté d'un écran)
 uint8_t globalBrightness = 90;
 
-// Identifiants uniques Bluetooth BLE (doivent correspondre à bridge/pworks_bridge.py)
+// Timeout de sécurité (10 minutes) : si un agent plante en RED ou ORANGE,
+// l'ESP32 le repasse tout seul en GREEN pour ne pas rester bloqué.
+const unsigned long AGENT_TIMEOUT_MS = 10UL * 60UL * 1000UL;
+
+// Identifiants Bluetooth BLE (compatibilité optionnelle avec bridge/pworks_bridge.py)
 #define BLE_DEVICE_NAME   "PWORKS-02"
 #define SERVICE_UUID      "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define CHAR_UUID         "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 
 // ============================================================================
-// 2. VARIABLES D'ÉTAT DU FEU
+// 2. ARBITRE MULTI-AGENTS EMBARQUÉ (ORANGE > ROUGE > VERT)
 // ============================================================================
 enum SignalState {
-  STATE_GREEN,   // Disponible (fixe permanent)
-  STATE_RED,     // Réflexion / travail en cours (respiration lente)
-  STATE_ORANGE,  // Attente d'une réponse / validation (pulsation douce)
-  STATE_DEMO,    // Mode démonstration en boucle (pour filmer ou montrer)
-  STATE_OFF      // Éteint manuellement
+  STATE_GREEN  = 1,  // Priorité 1 : Disponible (fixe permanent)
+  STATE_RED    = 2,  // Priorité 2 : Réflexion / travail en cours (respiration lente)
+  STATE_ORANGE = 3,  // Priorité 3 : Attente réponse / validation (pulsation douce)
+  STATE_DEMO   = 10, // Mode démonstration en boucle
+  STATE_OFF    = 11  // Éteint manuellement
 };
 
-// "volatile" indique au compilateur que ces variables peuvent être modifiées
-// par les interruptions Bluetooth pendant que loop() tourne.
-volatile SignalState currentState = STATE_GREEN;
+struct AgentSlot {
+  char name[16];            // Ex: "CLAUDE", "CODEX", "AGY"
+  SignalState state;        // GREEN, RED ou ORANGE
+  unsigned long updatedMs;  // Heure millis() de la dernière mise à jour
+  bool active;
+};
+
+const int MAX_AGENTS = 6;
+AgentSlot agentSlots[MAX_AGENTS];
+
+volatile SignalState resolvedState = STATE_GREEN;
+volatile bool manualOverrideActive = false;
+volatile SignalState manualOverrideState = STATE_GREEN;
 volatile bool bleClientConnected = false;
 volatile bool bleNeedsRestartAdv = false;
 
-// Objet pilote pour nos 3 LEDs WS2812B (ordre couleur GRB standard sur WS2812B)
 Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
-
-// Tampon pour lire les commandes qui arrivent caractère par caractère sur l'USB-C
 String serialBuffer = "";
 
-// ============================================================================
-// 3. TRAITEMENT DES COMMANDES (appelé à la fois par USB-C Série et Bluetooth BLE)
-// ============================================================================
-void handleCommand(String rawCmd) {
-  rawCmd.trim();         // Enlève les espaces et retours à la ligne (\r, \n)
-  rawCmd.toUpperCase();  // Accepte "red", "Red" ou "RED"
-
-  if (rawCmd.length() == 0) return;
-
-  if (rawCmd == "RED") {
-    currentState = STATE_RED;
-    Serial.println("OK RED");
-  } else if (rawCmd == "ORANGE") {
-    currentState = STATE_ORANGE;
-    Serial.println("OK ORANGE");
-  } else if (rawCmd == "GREEN") {
-    currentState = STATE_GREEN;
-    Serial.println("OK GREEN");
-  } else if (rawCmd == "DEMO") {
-    currentState = STATE_DEMO;
-    Serial.println("OK DEMO");
-  } else if (rawCmd == "OFF") {
-    currentState = STATE_OFF;
-    Serial.println("OK OFF");
-  } else if (rawCmd == "PING") {
-    // Permet au pont Python d'identifier automatiquement le port USB-C de P / WORKS 02
-    Serial.println("PONG PWORKS-02");
-  } else if (rawCmd.startsWith("BRIGHT:")) {
-    int val = rawCmd.substring(7).toInt();
-    val = constrain(val, 5, 255);
-    globalBrightness = (uint8_t)val;
-    strip.setBrightness(globalBrightness);
-    Serial.printf("OK BRIGHT:%d\n", globalBrightness);
-  } else {
-    Serial.print("ERR UNKNOWN:");
-    Serial.println(rawCmd);
+const char* stateToStr(SignalState st) {
+  switch (st) {
+    case STATE_RED:    return "RED";
+    case STATE_ORANGE: return "ORANGE";
+    case STATE_GREEN:  return "GREEN";
+    case STATE_DEMO:   return "DEMO";
+    case STATE_OFF:    return "OFF";
+    default:           return "GREEN";
   }
 }
 
+// Recalcule la couleur finale du feu selon la règle : ORANGE (3) > RED (2) > GREEN (1)
+void recomputeResolvedState() {
+  if (manualOverrideActive) {
+    resolvedState = manualOverrideState;
+    return;
+  }
+
+  SignalState best = STATE_GREEN;
+  for (int i = 0; i < MAX_AGENTS; i++) {
+    if (agentSlots[i].active) {
+      if ((int)agentSlots[i].state > (int)best) {
+        best = agentSlots[i].state;
+      }
+    }
+  }
+  resolvedState = best;
+}
+
+// Enregistre ou met à jour l'état d'un agent précis ("CLAUDE", "AGY", "CODEX", ...)
+void updateAgentSlot(const String& agentName, SignalState st) {
+  manualOverrideActive = false;
+  unsigned long now = millis();
+
+  // 1. Cherche si l'agent existe déjà dans le tableau
+  for (int i = 0; i < MAX_AGENTS; i++) {
+    if (agentSlots[i].active && agentName.equalsIgnoreCase(agentSlots[i].name)) {
+      agentSlots[i].state = st;
+      agentSlots[i].updatedMs = now;
+      recomputeResolvedState();
+      return;
+    }
+  }
+
+  // 2. Sinon, utilise la première case libre
+  for (int i = 0; i < MAX_AGENTS; i++) {
+    if (!agentSlots[i].active) {
+      agentName.toCharArray(agentSlots[i].name, sizeof(agentSlots[i].name));
+      agentSlots[i].state = st;
+      agentSlots[i].updatedMs = now;
+      agentSlots[i].active = true;
+      recomputeResolvedState();
+      return;
+    }
+  }
+
+  // 3. Tableau plein (rare) : remplace la case la plus ancienne
+  int oldest = 0;
+  for (int i = 1; i < MAX_AGENTS; i++) {
+    if (agentSlots[i].updatedMs < agentSlots[oldest].updatedMs) oldest = i;
+  }
+  agentName.toCharArray(agentSlots[oldest].name, sizeof(agentSlots[oldest].name));
+  agentSlots[oldest].state = st;
+  agentSlots[oldest].updatedMs = now;
+  recomputeResolvedState();
+}
+
+// Vérifie toutes les 5 secondes si un agent est resté bloqué en RED/ORANGE > 10 min
+void checkAgentTimeouts() {
+  static unsigned long lastCheckMs = 0;
+  unsigned long now = millis();
+  if (now - lastCheckMs < 5000) return;
+  lastCheckMs = now;
+
+  bool changed = false;
+  for (int i = 0; i < MAX_AGENTS; i++) {
+    if (agentSlots[i].active &&
+        (agentSlots[i].state == STATE_RED || agentSlots[i].state == STATE_ORANGE) &&
+        (now - agentSlots[i].updatedMs > AGENT_TIMEOUT_MS)) {
+      agentSlots[i].state = STATE_GREEN;
+      agentSlots[i].updatedMs = now;
+      changed = true;
+    }
+  }
+  if (changed) recomputeResolvedState();
+}
+
+bool parseColorState(const String& s, SignalState& outState) {
+  if (s == "RED")    { outState = STATE_RED;    return true; }
+  if (s == "ORANGE") { outState = STATE_ORANGE; return true; }
+  if (s == "GREEN")  { outState = STATE_GREEN;  return true; }
+  return false;
+}
+
 // ============================================================================
-// 4. GESTION BLUETOOTH LOW ENERGY (BLE GATT)
+// 3. DÉCODEUR DE COMMANDES (identique en USB-C Plug & Play et en Bluetooth BLE)
+// ============================================================================
+void handleCommand(String rawCmd) {
+  rawCmd.trim();
+  rawCmd.toUpperCase();
+  if (rawCmd.length() == 0) return;
+
+  if (rawCmd == "PING") {
+    Serial.println("PONG PWORKS-02");
+    return;
+  }
+
+  if (rawCmd == "STATUS") {
+    Serial.print("RESOLVED=");
+    Serial.print(stateToStr(resolvedState));
+    for (int i = 0; i < MAX_AGENTS; i++) {
+      if (agentSlots[i].active) {
+        Serial.print(" | ");
+        Serial.print(agentSlots[i].name);
+        Serial.print("=");
+        Serial.print(stateToStr(agentSlots[i].state));
+      }
+    }
+    Serial.println();
+    return;
+  }
+
+  if (rawCmd == "DEMO") {
+    manualOverrideActive = true;
+    manualOverrideState = STATE_DEMO;
+    recomputeResolvedState();
+    Serial.println("OK DEMO");
+    return;
+  }
+
+  if (rawCmd == "OFF") {
+    manualOverrideActive = true;
+    manualOverrideState = STATE_OFF;
+    recomputeResolvedState();
+    Serial.println("OK OFF");
+    return;
+  }
+
+  if (rawCmd.startsWith("BRIGHT:")) {
+    int val = constrain(rawCmd.substring(7).toInt(), 5, 255);
+    globalBrightness = (uint8_t)val;
+    strip.setBrightness(globalBrightness);
+    Serial.printf("OK BRIGHT:%d\n", globalBrightness);
+    return;
+  }
+
+  // Format multi-agents Plug & Play : "CLAUDE:RED", "AGY:ORANGE", "CODEX:GREEN"
+  int colonIdx = rawCmd.indexOf(':');
+  if (colonIdx > 0) {
+    String agent = rawCmd.substring(0, colonIdx);
+    String color = rawCmd.substring(colonIdx + 1);
+    SignalState parsed;
+    if (parseColorState(color, parsed)) {
+      updateAgentSlot(agent, parsed);
+      Serial.printf("OK %s:%s -> %s\n", agent.c_str(), color.c_str(), stateToStr(resolvedState));
+      return;
+    }
+  }
+
+  // Format simple global : "RED", "ORANGE", "GREEN" (réinitialise les autres slots)
+  SignalState directState;
+  if (parseColorState(rawCmd, directState)) {
+    manualOverrideActive = false;
+    for (int i = 0; i < MAX_AGENTS; i++) agentSlots[i].active = false;
+    updateAgentSlot("GLOBAL", directState);
+    Serial.printf("OK %s\n", stateToStr(resolvedState));
+    return;
+  }
+
+  Serial.print("ERR UNKNOWN:");
+  Serial.println(rawCmd);
+}
+
+// ============================================================================
+// 4. BLUETOOTH LOW ENERGY (optionnel, reste actif en parallèle de l'USB-C)
 // ============================================================================
 class PWorksServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* pServer) override {
     bleClientConnected = true;
-    Serial.println("[BLE] Ordinateur connecté.");
   }
-
   void onDisconnect(BLEServer* pServer) override {
     bleClientConnected = false;
-    bleNeedsRestartAdv = true;  // Relance la visibilité BLE dans loop()
-    Serial.println("[BLE] Déconnecté — relance de la découverte...");
+    bleNeedsRestartAdv = true;
   }
 };
 
 class PWorksCharCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* pCharacteristic) override {
-    // Récupère le texte écrit par l'ordinateur dans la caractéristique BLE
     String value = pCharacteristic->getValue().c_str();
-    if (value.length() > 0) {
-      handleCommand(value);
-    }
+    if (value.length() > 0) handleCommand(value);
   }
 };
 
@@ -147,7 +293,6 @@ void initBluetooth() {
   BLEDevice::init(BLE_DEVICE_NAME);
   BLEServer* pServer = BLEDevice::createServer();
   pServer->setCallbacks(new PWorksServerCallbacks());
-
   BLEService* pService = pServer->createService(SERVICE_UUID);
   BLECharacteristic* pChar = pService->createCharacteristic(
     CHAR_UUID,
@@ -157,22 +302,17 @@ void initBluetooth() {
   );
   pChar->setCallbacks(new PWorksCharCallbacks());
   pChar->setValue("GREEN");
-
   pService->start();
 
-  // Rend le boîtier visible sous le nom "PWORKS-02"
   BLEAdvertising* pAdvertising = BLEDevice::getAdvertising();
   pAdvertising->addServiceUUID(SERVICE_UUID);
   pAdvertising->setScanResponse(true);
   BLEDevice::startAdvertising();
-  Serial.println("[BLE] Actif et visible sous le nom PWORKS-02");
 }
 
 // ============================================================================
-// 5. EFFETS LUMINEUX FLUIDES (sans bloquer la boucle avec delay())
+// 5. EFFETS LUMINEUX FLUIDES (50 FPS, non-bloquants)
 // ============================================================================
-
-// Petit chenillard d'allumage (POST) au branchement USB-C : Rouge -> Orange -> Vert
 void playStartupCascade() {
   strip.clear();
   strip.setPixelColor(LED_INDEX_RED, strip.Color(255, 20, 10));
@@ -190,57 +330,43 @@ void playStartupCascade() {
   delay(260);
 }
 
-// Applique une couleur avec un facteur d'intensité fluide (0.0 à 1.0)
 void setSingleLight(int ledIndex, uint8_t r, uint8_t g, uint8_t b, float factor) {
   strip.clear();
-  uint8_t rf = (uint8_t)(r * factor);
-  uint8_t gf = (uint8_t)(g * factor);
-  uint8_t bf = (uint8_t)(b * factor);
-  strip.setPixelColor(ledIndex, strip.Color(rf, gf, bf));
+  strip.setPixelColor(ledIndex, strip.Color((uint8_t)(r * factor), (uint8_t)(g * factor), (uint8_t)(b * factor)));
   strip.show();
 }
 
 void updateLEDAnimation() {
   static unsigned long lastFrameMs = 0;
   unsigned long now = millis();
-
-  // Rafraîchissement fluide à ~50 images/seconde (toutes les 20 ms)
-  if (now - lastFrameMs < 20) return;
+  if (now - lastFrameMs < 20) return;  // ~50 images/seconde
   lastFrameMs = now;
 
-  SignalState st = currentState;
+  SignalState st = resolvedState;
 
-  // En mode DEMO, on alterne automatiquement Rouge -> Orange -> Vert toutes les 3 secondes
   if (st == STATE_DEMO) {
     unsigned long phase = (now / 3000) % 3;
-    if (phase == 0) st = STATE_RED;
-    else if (phase == 1) st = STATE_ORANGE;
-    else st = STATE_GREEN;
+    st = (phase == 0) ? STATE_RED : ((phase == 1) ? STATE_ORANGE : STATE_GREEN);
   }
 
   switch (st) {
     case STATE_RED: {
-      // Respiration lente sinusoïdale (~2,4 s par cycle, varie de 28 % à 100 %)
+      // Respiration lente (~2,4 s par cycle, 28 % -> 100 %)
       float wave = 0.5f * (1.0f + sinf((now / 2400.0f) * 2.0f * PI));
-      float factor = 0.28f + 0.72f * wave;
-      setSingleLight(LED_INDEX_RED, 255, 18, 8, factor);
+      setSingleLight(LED_INDEX_RED, 255, 18, 8, 0.28f + 0.72f * wave);
       break;
     }
-
     case STATE_ORANGE: {
-      // Pulsation ambre douce un peu plus vive (~1,3 s par cycle, attire l'œil gentiment)
+      // Pulsation ambre douce (~1,3 s par cycle, attire l'œil gentiment)
       float wave = 0.5f * (1.0f + sinf((now / 1300.0f) * 2.0f * PI));
-      float factor = 0.22f + 0.78f * wave;
-      setSingleLight(LED_INDEX_ORANGE, 255, 92, 0, factor);
+      setSingleLight(LED_INDEX_ORANGE, 255, 92, 0, 0.22f + 0.78f * wave);
       break;
     }
-
     case STATE_GREEN: {
       // Vert émeraude fixe permanent (jamais en veille tant que l'écran alimente le boîtier)
       setSingleLight(LED_INDEX_GREEN, 0, 230, 72, 1.0f);
       break;
     }
-
     case STATE_OFF:
     default:
       strip.clear();
@@ -250,30 +376,29 @@ void updateLEDAnimation() {
 }
 
 // ============================================================================
-// 6. SETUP (1 fois à l'allumage) & LOOP (en boucle infinie)
+// 6. SETUP & LOOP
 // ============================================================================
 void setup() {
   Serial.begin(115200);
-  delay(250);  // Laisse le temps au port USB-C CDC de s'initialiser
-  Serial.println("\n=== P / WORKS 02 — Crafted to Work. ===");
+  delay(250);
+  Serial.println("\n=== P / WORKS 02 — Plug & Play Multi-Agents ===");
 
-  // Initialisation des 3 LEDs WS2812B
+  for (int i = 0; i < MAX_AGENTS; i++) agentSlots[i].active = false;
+
   strip.begin();
   strip.setBrightness(globalBrightness);
   strip.clear();
   strip.show();
 
-  // Chenillard de démarrage puis passage au Vert disponible
   playStartupCascade();
-  currentState = STATE_GREEN;
+  resolvedState = STATE_GREEN;
 
-  // Démarrage du Bluetooth BLE
   initBluetooth();
-  Serial.println("[PRÊT] En attente d'ordres via USB-C ou Bluetooth BLE.");
+  Serial.println("[PRÊT] USB-C Plug & Play + BLE actifs (ex: CLAUDE:RED, AGY:ORANGE)");
 }
 
 void loop() {
-  // 1. Lecture non-bloquante des commandes reçues par câble USB-C Série
+  // 1. Lecture non-bloquante des ordres reçus par USB-C
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
     if (c == '\n' || c == '\r') {
@@ -286,14 +411,16 @@ void loop() {
     }
   }
 
-  // 2. Relance automatique de la publicité BLE après une déconnexion
+  // 2. Relance BLE après déconnexion éventuelle
   if (bleNeedsRestartAdv) {
     bleNeedsRestartAdv = false;
     delay(200);
     BLEDevice::startAdvertising();
-    Serial.println("[BLE] Redécouverte active.");
   }
 
-  // 3. Mise à jour fluide des animations LEDs
+  // 3. Timeout de sécurité multi-agents (10 min)
+  checkAgentTimeouts();
+
+  // 4. Mise à jour fluide des LEDs
   updateLEDAnimation();
 }
