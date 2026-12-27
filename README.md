@@ -56,6 +56,8 @@ python3 bridge/test_demo.py
 
 ---
 
-## Guides pédagogiques (débutant)
+## Guides pédagogiques & assemblage (Rev 6)
+- [docs/schema_soudage_pworks_02.png](docs/schema_soudage_pworks_02.png) — Schéma de câblage & guide de soudage pas à pas (ESP32-C3 SuperMini + 330 Ω + 3× WS2812B).
+- [docs/emplacement_composants_pworks_02.png](docs/emplacement_composants_pworks_02.png) — Guide visuel 3D d'implantation interne Rev 6 (LEDs posées par l'arrière + coupe latérale + baie ESP32).
 - [docs/01_COMPRENDRE_LA_TECHNO.md](docs/01_COMPRENDRE_LA_TECHNO.md) — Comprendre l'ESP32-C3, les WS2812B, l'USB-C Plug & Play, le BLE et les Hooks.
 - [docs/02_GUIDE_GIT_DEBUTANT.md](docs/02_GUIDE_GIT_DEBUTANT.md) — Comprendre Git & GitHub + les 5 commandes du quotidien.

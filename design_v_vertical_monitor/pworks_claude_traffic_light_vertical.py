@@ -3,17 +3,17 @@ import os
 from build123d import *
 
 # =============================================================================
-# P / WORKS 02 — VERTICAL CLAUDE CODE TRAFFIC LIGHT (REV 5 — SEPARATE INLAY)
+# P / WORKS 02 — VERTICAL CLAUDE CODE TRAFFIC LIGHT (REV 6 — REAR-MOUNT LEDs)
 # - Flush-against-monitor vertical 3-bay housing (0.0 mm gap to right bezel!)
-# - 100% screwless gravity-locked sliding rear cover with centered 45° female dovetail
-#   + Separate press-fit inlay signature "P / WORKS" (Variante 04 DIN Alternate):
-#     * 0.12 mm per-side XY clearance (+0.06 mm pocket / -0.06 mm letters & slash)
-#     * Zero AMS purge waste — print black cover ironed flat, then snap/glue
-#       Ivory White "P WORKS" + Mandarin Orange "/" inlays cleanly flush!
-# - Compact, lightweight HORIZONTAL TOP-EDGE universal monitor clamp (6 to 22 mm)
-# - Hollowed 0.8 mm optical diffuser lenses (flat Textured PEI printable)
-# - Complete 3D Amazon.fr electronics & color-coded 24 AWG wiring harness
-# - Auto-exports flat-oriented (Z = 0) Bambu Studio print pack in impression_bambu_p2s/
+# - REV 6 DFM/DFA UPGRADE:
+#     * Central wall shifted 3.4 mm forward (Y = 10.1..12.5 mm, 2.4 mm thick)
+#     * 3x WS2812B Ø 10 mm LEDs mount from the REAR into Ø 10.7 mm recessed
+#       locating pockets (1.0 mm deep, +0.35 mm/side for snap-off PCB tabs)
+#       behind Ø 8.0 mm optical windows with 45° light-funnel chamfers
+#     * Solder 100% of the harness FLAT ON THE DESK, test over USB-C, then drop
+#       the entire LED+ESP32 assembly in ONE PIECE from the open back!
+#     * +72% more rear wiring clearance behind LED 0 (5.7 mm clear to ESP32!)
+#     * 100% backward compatible with all Rev 5 parts (cover, logo, lenses, clamp)
 # =============================================================================
 
 W = 34.0
@@ -105,15 +105,18 @@ HOOD_IN_R = 11.2
 HOOD_TOP_LEN = 10.5
 HOOD_BOT_LEN = 2.0
 
-LED_WALL_Y = 13.5
-LED_WALL_T = 2.0
-SOLDER_WIN_R = 4.2
+LED_WALL_Y = 10.1
+LED_WALL_T = 2.4
+LED_APERTURE_R = 4.0        # Ø 8.0 mm optical window (5x5 mm 5050 die = 7.07 mm diagonal)
+LED_POCKET_R = 5.35         # Ø 10.7 mm rear locating pocket (+0.35 mm/side for snap-off tabs)
+LED_POCKET_D = 1.0          # 1.0 mm deep rear seat -> PCB rests flat at Y = 11.5..13.1 mm
+LED_SEAT_Y = LED_WALL_Y + LED_WALL_T - LED_POCKET_D  # 11.5 mm
 
 WS_PCB_R = 5.0
 WS_PCB_T = 1.6
-WS_DIE_T = 1.4
+WS_DIE_T = 1.4              # Emitting face flush at Y = 10.1 mm (zero clipping on 120° cone!)
 
-WIRE_Y = 17.0
+WIRE_Y = 15.2
 WIRE_R = 0.58
 
 ESP_W = 18.0
@@ -317,22 +320,32 @@ def build_parts():
         Pos(0.0, LED_WALL_Y, 0.0)
     )
     for lz in LENS_Z:
+        # 1. Ø 8.0 mm circular optical aperture through central wall
         with BuildPart() as win_bp:
             with BuildSketch(FRONT_PLANE.offset(-(LED_WALL_Y - 1.0))):
                 with Locations((0.0, lz)):
-                    Circle(SOLDER_WIN_R)
+                    Circle(LED_APERTURE_R)
             extrude(amount=-(LED_WALL_T + 2.0))
         led_wall = led_wall - win_bp.part
-    housing = housing + led_wall
 
-    for lz in LENS_Z:
-        with BuildPart() as ring_bp:
-            with BuildSketch(FRONT_PLANE.offset(-LED_WALL_Y)):
+        # 2. Rear-side Ø 10.7 mm x 1.0 mm deep circular locating pocket (drop-in from back!)
+        with BuildPart() as pock_bp:
+            with BuildSketch(FRONT_PLANE.offset(-LED_SEAT_Y)):
                 with Locations((0.0, lz)):
-                    Circle(WS_PCB_R + 1.4)
-                    Circle(WS_PCB_R + 0.25, mode=Mode.SUBTRACT)
-            extrude(amount=1.2)
-        housing = housing + ring_bp.part
+                    Circle(LED_POCKET_R)
+            extrude(amount=-(LED_POCKET_D + 1.0))
+        led_wall = led_wall - pock_bp.part
+
+        # 3. Front-side 0.6 mm x 45° optical light-funnel cone (zero beam clipping, support-free)
+        funnel_cone = Cone(
+            bottom_radius=LED_APERTURE_R + 0.65,
+            top_radius=LED_APERTURE_R,
+            height=0.65,
+            align=(Align.CENTER, Align.CENTER, Align.MIN),
+        ).rotate(Axis.X, -90).moved(Pos(0.0, LED_WALL_Y - 0.05, lz))
+        led_wall = led_wall - funnel_cone
+
+    housing = housing + led_wall
 
     standoff_d = ESP_Y_FRONT - (LED_WALL_Y + LED_WALL_T)
     for sx in [-1.0, 1.0]:
@@ -605,14 +618,15 @@ def build_parts():
     esp_assy.label = "amazon_esp32_c3_supermini"
     esp_assy.color = Color(0.12, 0.45, 0.28)
 
+    # Rear-mounted WS2812B mini-PCBs: PCB seated at Y = 11.5..13.1 mm, 5050 die protruding forward Y = 10.1..11.5 mm
     ws_leds = []
     for idx, lz in enumerate(LENS_Z):
         with BuildPart() as wbp:
-            with BuildSketch(FRONT_PLANE.offset(-LED_WALL_Y)):
+            with BuildSketch(FRONT_PLANE.offset(-LED_SEAT_Y)):
                 with Locations((0.0, lz)):
                     Circle(WS_PCB_R)
-            extrude(amount=WS_PCB_T)
-            with BuildSketch(FRONT_PLANE.offset(-(LED_WALL_Y - WS_PCB_T))):
+            extrude(amount=-WS_PCB_T)
+            with BuildSketch(FRONT_PLANE.offset(-LED_SEAT_Y)):
                 with Locations((0.0, lz)):
                     Rectangle(5.0, 5.0)
             extrude(amount=WS_DIE_T)
@@ -621,8 +635,9 @@ def build_parts():
         led_part.color = Color(0.88, 0.88, 0.90)
         ws_leds.append(led_part)
 
-    RES_X, RES_Y = -4.2, 22.0
-    RES_Z_BOT, RES_Z_TOP = -14.0, -4.0
+    LED_BACK_Y = LED_SEAT_Y + WS_PCB_T  # 13.1 mm (rear solder pad face!)
+    RES_X, RES_Y = 5.4, 21.6
+    RES_Z_BOT, RES_Z_TOP = -15.5, -5.5
     RES_Z_MID = 0.5 * (RES_Z_BOT + RES_Z_TOP)
     res_body = Cylinder(radius=1.2, height=6.4, align=(Align.CENTER, Align.CENTER, Align.CENTER)).moved(
         Pos(RES_X, RES_Y, RES_Z_MID)
@@ -634,86 +649,88 @@ def build_parts():
     resistor.label = "amazon_resistor_330ohm"
     resistor.color = Color(0.18, 0.56, 0.86)
 
+    # Exact ESP32-C3 SuperMini pinout (viewed from open back +Y: 5V, GND, 3V3[NC], GPIO4 on LEFT column +X = +7.4 mm)
+    Z_5V, Z_GND, Z_GPIO4 = -41.9, -39.36, -34.28
+
     w5_main = make_smooth_wire([
-        (7.4, ESP_Y_BACK, -24.2),
-        (7.4, 22.0,       -24.2),
-        (7.4, 22.0,       -19.2),
-        (2.4, 22.0,       -19.2),
-        (2.4, WIRE_Y,     -19.2),
-        (2.4, WIRE_Y,      30.0 + 1.8),
-        (2.4, LED_WALL_Y,  30.0 + 1.8),
-    ], bend_r=0.9)
+        (7.4, ESP_Y_BACK, Z_5V),
+        (7.4, 22.8,       Z_5V),
+        (9.6, 22.8,       Z_5V),
+        (9.6, 22.8,       -28.2),
+        (9.6, WIRE_Y,     -28.2),
+        (2.6, WIRE_Y,     -28.2),
+        (2.6, WIRE_Y,      30.0 + 1.8),
+        (2.6, LED_BACK_Y,  30.0 + 1.8),
+    ], bend_r=0.8)
     w5_down = make_smooth_wire([
-        (2.4, WIRE_Y,     -19.2),
-        (2.4, WIRE_Y,     -30.0 + 1.8),
-        (2.4, LED_WALL_Y, -30.0 + 1.8),
-    ], bend_r=0.9)
+        (2.6, WIRE_Y,     -28.2),
+        (2.6, LED_BACK_Y, -28.2),
+    ])
     w5_mid = make_smooth_wire([
-        (2.4, WIRE_Y,      0.0 + 1.8),
-        (2.4, LED_WALL_Y,  0.0 + 1.8),
+        (2.6, WIRE_Y,      0.0 + 1.8),
+        (2.6, LED_BACK_Y,  0.0 + 1.8),
     ])
     wire_5v_red = w5_main + w5_down + w5_mid
     wire_5v_red.label = "wire_5v_red"
     wire_5v_red.color = Color(0.88, 0.14, 0.14)
 
     wg_main = make_smooth_wire([
-        ( 7.4, ESP_Y_BACK, -27.2),
-        ( 7.4, 24.0,       -27.2),
-        ( 7.4, 24.0,       -21.0),
-        (-2.4, 24.0,       -21.0),
-        (-2.4, WIRE_Y,     -21.0),
-        (-2.4, WIRE_Y,      30.0),
-        (-2.4, LED_WALL_Y,  30.0),
+        ( 7.4, ESP_Y_BACK, Z_GND),
+        ( 7.4, 23.6,       Z_GND),
+        ( 7.4, 23.6,       -20.5),
+        (-2.6, 23.6,       -20.5),
+        (-2.6, WIRE_Y,     -20.5),
+        (-2.6, WIRE_Y,      30.0),
+        (-2.6, LED_BACK_Y,  30.0),
     ], bend_r=0.9)
     wg_down = make_smooth_wire([
-        (-2.4, WIRE_Y,     -21.0),
-        (-2.4, WIRE_Y,     -30.0),
-        (-2.4, LED_WALL_Y, -30.0),
+        (-2.6, WIRE_Y,     -20.5),
+        (-2.6, WIRE_Y,     -30.0),
+        (-2.6, LED_BACK_Y, -30.0),
     ], bend_r=0.9)
     wg_mid = make_smooth_wire([
-        (-2.4, WIRE_Y,     0.0),
-        (-2.4, LED_WALL_Y, 0.0),
+        (-2.6, WIRE_Y,     0.0),
+        (-2.6, LED_BACK_Y, 0.0),
     ])
     wire_gnd_black = wg_main + wg_down + wg_mid
     wire_gnd_black.label = "wire_gnd_black"
     wire_gnd_black.color = Color(0.15, 0.16, 0.18)
 
     wd_esp_to_res = make_smooth_wire([
-        (-7.4, ESP_Y_BACK, -31.5),
-        (-7.4, 22.0,       -31.5),
-        (-7.4, 22.0,       -17.0),
-        (RES_X, RES_Y,     -17.0),
-        (RES_X, RES_Y,     RES_Z_BOT),
+        (7.4,   ESP_Y_BACK, Z_GPIO4),
+        (7.4,   RES_Y,      Z_GPIO4),
+        (7.4,   RES_Y,      -19.5),
+        (RES_X, RES_Y,      -19.5),
+        (RES_X, RES_Y,      RES_Z_BOT),
     ], bend_r=0.9)
     wd_esp_to_res.label = "wire_data_gpio4_to_330ohm"
     wd_esp_to_res.color = Color(0.96, 0.78, 0.06)
 
     wd_res_to_led3 = make_smooth_wire([
         (RES_X, RES_Y,  RES_Z_TOP),
-        (RES_X, RES_Y,  RES_Z_TOP + 2.2),
-        (-5.2,  RES_Y,  RES_Z_TOP + 2.2),
-        (-5.2,  WIRE_Y, RES_Z_TOP + 2.2),
-        (-5.2,  WIRE_Y, -31.8),
-        ( 0.0,  WIRE_Y, -31.8),
-        ( 0.0,  LED_WALL_Y, -31.8),
+        (RES_X, RES_Y,  RES_Z_TOP + 2.0),
+        (0.0,   RES_Y,  RES_Z_TOP + 2.0),
+        (0.0,   WIRE_Y + 1.4, RES_Z_TOP + 2.0),
+        (0.0,   WIRE_Y + 1.4, -32.2),
+        (0.0,   LED_BACK_Y,   -32.2),
     ], bend_r=0.9)
     wd_res_to_led3.label = "wire_data_330ohm_to_led3"
     wd_res_to_led3.color = Color(0.96, 0.78, 0.06)
 
     wd_led3_to_led2 = make_smooth_wire([
-        (0.0, LED_WALL_Y, -28.4),
-        (0.0, WIRE_Y,     -28.4),
-        (0.0, WIRE_Y,      -1.6),
-        (0.0, LED_WALL_Y,  -1.6),
+        (0.0, LED_BACK_Y, -28.0),
+        (0.0, WIRE_Y,     -28.0),
+        (0.0, WIRE_Y,      -2.0),
+        (0.0, LED_BACK_Y,  -2.0),
     ], bend_r=0.9)
     wd_led3_to_led2.label = "wire_data_led3_to_led2"
     wd_led3_to_led2.color = Color(0.96, 0.78, 0.06)
 
     wd_led2_to_led1 = make_smooth_wire([
-        (0.0, LED_WALL_Y,  1.6),
-        (0.0, WIRE_Y,      1.6),
-        (0.0, WIRE_Y,     28.4),
-        (0.0, LED_WALL_Y, 28.4),
+        (0.0, LED_BACK_Y,  2.0),
+        (0.0, WIRE_Y,      2.0),
+        (0.0, WIRE_Y,     28.0),
+        (0.0, LED_BACK_Y, 28.0),
     ], bend_r=0.9)
     wd_led2_to_led1.label = "wire_data_led2_to_led1"
     wd_led2_to_led1.color = Color(0.96, 0.78, 0.06)
