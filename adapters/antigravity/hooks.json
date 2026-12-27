@@ -1,0 +1,50 @@
+{
+  "pworks-02-signal": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question|ask_custom_permission",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question|ask_custom_permission",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode antigravity",
+        "timeout": 5
+      }
+    ]
+  }
+}

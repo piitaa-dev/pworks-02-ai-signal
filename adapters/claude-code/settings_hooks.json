@@ -1,0 +1,56 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state RED"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state RED"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state ORANGE"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state ORANGE"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py\" --mode claude --state GREEN"
+          }
+        ]
+      }
+    ]
+  }
+}

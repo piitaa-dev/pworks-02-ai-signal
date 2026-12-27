@@ -1,0 +1,45 @@
+# ============================================================
+# P / WORKS 02 — Fichier .gitignore
+# Ce fichier indique à Git quels fichiers NE PAS enregistrer
+# (vidéos lourdes, scènes Blender, fichiers système/caches).
+# ============================================================
+
+# --- Gros médias & rendus vidéo (trop lourds pour Git) ---
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.blend
+*.blend1
+*.wav
+*.mp3
+
+# --- Dossiers de rendus / publicité lourds (garder en local / Drive) ---
+renders/
+presentation_publicitaire/
+
+# --- Fichiers système macOS & Windows ---
+.DS_Store
+Thumbs.db
+desktop.ini
+._*
+
+# --- Python (environnements virtuels & caches compilés) ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# --- Arduino / PlatformIO (fichiers de compilation temporaires) ---
+build/
+.pio/
+*.bin
+*.elf
+
+# --- Secrets & fichiers de config locaux ---
+.env
+.env.local
+*.key
+*.pem

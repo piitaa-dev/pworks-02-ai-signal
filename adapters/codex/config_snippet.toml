@@ -1,0 +1,4 @@
+# Ajoutez cette ligne dans ~/.codex/config.toml (macOS) ou %USERPROFILE%\.codex\config.toml (Windows) :
+# (Adaptez le chemin sur Windows, ex: ["python", "C:\\Users\\Pierre\\pworks-02\\bridge\\notify_state.py", "--mode", "codex"])
+
+notify = ["python3", "/Users/pierre/Documents/Projets IA/feux de traffic pour claude/bridge/notify_state.py", "--mode", "codex"]

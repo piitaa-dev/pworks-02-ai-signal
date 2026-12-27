@@ -1,0 +1,4 @@
+# Bibliothèques nécessaires uniquement pour le mode matériel réel (USB-C + Bluetooth BLE).
+# Pour le mode Simulateur (--simulate), aucune dépendance n'est requise !
+pyserial>=3.5
+bleak>=0.22.0
