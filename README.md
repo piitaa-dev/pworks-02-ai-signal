@@ -37,9 +37,11 @@ Priorité multi-agents **embarquée directement dans l'ESP32-C3** : **`ORANGE > 
 
 ### 1. Flasher l'ESP32-C3 SuperMini
 1. Ouvrez `firmware/pworks02_signal/pworks02_signal.ino` dans **Arduino IDE**.
-2. Installez **Adafruit NeoPixel** (*Gestionnaire de bibliothèques*).
-3. Sélectionnez **ESP32C3 Dev Module** et activez **Tools → USB CDC On Boot: Enabled**.
-4. Cliquez sur **Téléverser**.
+2. Installez **Adafruit NeoPixel** (`version >= 1.12.3`, *Gestionnaire de bibliothèques*).
+3. Sélectionnez **ESP32C3 Dev Module** et vérifiez ces deux options dans **Tools (Outils)** :
+   - **USB CDC On Boot : `Enabled`** *(obligatoire pour le Plug & Play USB-C)*
+   - **Partition Scheme : `Huge APP (3MB No OTA/1MB SPIFFS)`** *(obligatoire avec la pile BLE)*
+4. Cliquez sur **Téléverser**, puis **fermez le Moniteur Série d'Arduino IDE** une fois le test terminé pour libérer le port USB-C aux hooks.
 
 ### 2. Activer les hooks de vos agents (copier-coller 1 fois)
 - **Claude Code :** fusionnez `adapters/claude-code/settings_hooks.json` *(Mac)* ou `settings_hooks_windows.json` *(Windows)* dans `~/.claude/settings.json`.

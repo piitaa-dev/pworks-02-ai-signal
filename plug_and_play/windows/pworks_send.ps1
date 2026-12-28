@@ -32,7 +32,16 @@ function Read-StdinSafe {
     return ""
 }
 
-# 1. Traduction de l'événement en commande "AGENT:COLOR"
+function Parse-JsonSafe([string]$raw) {
+    if (-not $raw) { return $null }
+    try {
+        return ($raw | ConvertFrom-Json)
+    } catch {
+        return $null
+    }
+}
+
+# 1. Traduction de l'événement en commande "AGENT:COLOR" (parsing JSON strict, zéro faux positif sur "input-messages")
 $Cmd = ""
 switch ($Mode) {
     "direct" {
@@ -43,23 +52,46 @@ switch ($Mode) {
             $Cmd = "CLAUDE:$($Arg.ToUpper())"
         } else {
             $raw = Read-StdinSafe
-            if ($raw -match "PermissionRequest|permission_prompt|elicitation_dialog") { $Cmd = "CLAUDE:ORANGE" }
-            elseif ($raw -match "Stop|SessionEnd")                                  { $Cmd = "CLAUDE:GREEN" }
-            elseif ($raw -match "UserPromptSubmit|PreToolUse|PostToolUse")          { $Cmd = "CLAUDE:RED" }
+            $obj = Parse-JsonSafe $raw
+            $ev = if ($obj -and $obj.hook_event_name) { [string]$obj.hook_event_name } else { "" }
+            $nt = if ($obj -and $obj.notification_type) { [string]$obj.notification_type } else { "" }
+            if ($ev -eq "PermissionRequest" -or ($ev -eq "Notification" -and $nt -match "^(permission_prompt|elicitation_dialog)$")) {
+                $Cmd = "CLAUDE:ORANGE"
+            } elseif ($ev -match "^(Stop|SessionEnd)$") {
+                $Cmd = "CLAUDE:GREEN"
+            } elseif ($ev -match "^(UserPromptSubmit|PreToolUse|PostToolUse)$") {
+                $Cmd = "CLAUDE:RED"
+            }
         }
     }
     "antigravity" {
         $raw = Read-StdinSafe
-        if ($raw -match '"PreToolUse"' -and $raw -match "ask_question|ask_custom_permission")      { $Cmd = "AGY:ORANGE" }
-        elseif ($raw -match '"PostToolUse"' -and $raw -match "ask_question|ask_custom_permission") { $Cmd = "AGY:RED" }
-        elseif ($raw -match '"SessionStart"|"Stop"')                                               { $Cmd = "AGY:GREEN" }
-        elseif ($raw -match '"PreInvocation"')                                                     { $Cmd = "AGY:RED" }
+        if ($Arg) {
+            $Cmd = "AGY:$($Arg.ToUpper())"
+        } else {
+            $obj = Parse-JsonSafe $raw
+            $ev = if ($obj -and $obj.hookEventName) { [string]$obj.hookEventName } else { "" }
+            $tool = if ($obj -and $obj.toolCall -and $obj.toolCall.name) { [string]$obj.toolCall.name } else { "" }
+            if ($ev -eq "PreToolUse" -and $tool -match "^(ask_question|ask_custom_permission)$") {
+                $Cmd = "AGY:ORANGE"
+            } elseif ($ev -eq "PostToolUse" -and $tool -match "^(ask_question|ask_custom_permission)$") {
+                $Cmd = "AGY:RED"
+            } elseif ($ev -match "^(SessionStart|Stop)$") {
+                $Cmd = "AGY:GREEN"
+            } elseif ($ev -eq "PreInvocation") {
+                $Cmd = "AGY:RED"
+            }
+        }
     }
     "codex" {
         $raw = if ($Arg) { $Arg } else { Read-StdinSafe }
-        if ($raw -match "approval|permission|input") { $Cmd = "CODEX:ORANGE" }
-        elseif ($raw -match "complete|done|stop")    { $Cmd = "CODEX:GREEN" }
-        elseif ($raw -match "start|turn")            { $Cmd = "CODEX:RED" }
+        $obj = Parse-JsonSafe $raw
+        $evType = if ($obj -and $obj.type) { ([string]$obj.type).ToLower() }
+                  elseif ($raw -match '"type"\s*:\s*"([^"]+)"') { $Matches[1].ToLower() }
+                  else { "" }
+        if ($evType -match "approval|permission|input") { $Cmd = "CODEX:ORANGE" }
+        elseif ($evType -match "complete|done|stop")    { $Cmd = "CODEX:GREEN" }
+        elseif ($evType -match "start|turn")            { $Cmd = "CODEX:RED" }
     }
 }
 

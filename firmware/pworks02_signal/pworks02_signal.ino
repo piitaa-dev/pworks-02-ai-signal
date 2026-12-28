@@ -17,9 +17,11 @@
  *                          puis DOUT ---> DIN vers milieu ---> haut
  *
  *  RÉGLAGES ARDUINO IDE (INDISPENSABLE POUR ESP32-C3 SUPERMINI) :
- *    1. Bibliothèque à installer : "Adafruit NeoPixel" (par Adafruit)
+ *    1. Bibliothèque à installer : "Adafruit NeoPixel" (version >= 1.12.3)
  *    2. Outils -> Type de carte   : "ESP32C3 Dev Module"
  *    3. Outils -> USB CDC On Boot : "Enabled"  <-- OBLIGATOIRE pour USB-C Plug & Play !
+ *    4. Outils -> Partition Scheme: "Huge APP (3MB No OTA/1MB SPIFFS)" <-- OBLIGATOIRE avec BLE !
+ *    (Astuce : fermer le Moniteur Série d'Arduino IDE après le test pour libérer le port USB-C)
  *
  *  COMMANDES TEXTE ACCEPTÉES (USB-C Série 115200 bauds ET Bluetooth BLE) :
  *    CLAUDE:RED     -> Agent CLAUDE travaille (Rouge respirant)
@@ -93,6 +95,12 @@ volatile SignalState manualOverrideState = STATE_GREEN;
 volatile bool bleClientConnected = false;
 volatile bool bleNeedsRestartAdv = false;
 
+// File SPSC sans verrou (tâche FreeRTOS BLE -> loop()) pour éviter tout accès concurrent à strip/slots
+const uint8_t BLE_QUEUE_SIZE = 4; // puissance de 2
+char bleCmdQueue[BLE_QUEUE_SIZE][65];
+volatile uint8_t bleQueueHead = 0;
+volatile uint8_t bleQueueTail = 0;
+
 Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
 String serialBuffer = "";
 
@@ -127,12 +135,20 @@ void recomputeResolvedState() {
 
 // Enregistre ou met à jour l'état d'un agent précis ("CLAUDE", "AGY", "CODEX", ...)
 void updateAgentSlot(const String& agentName, SignalState st) {
+  String key = agentName;
+  key.trim();
+  if (key.length() == 0) return;
+  const unsigned int maxLen = sizeof(agentSlots[0].name) - 1;
+  if (key.length() > maxLen) {
+    key = key.substring(0, maxLen);
+  }
+
   manualOverrideActive = false;
   unsigned long now = millis();
 
   // 1. Cherche si l'agent existe déjà dans le tableau
   for (int i = 0; i < MAX_AGENTS; i++) {
-    if (agentSlots[i].active && agentName.equalsIgnoreCase(agentSlots[i].name)) {
+    if (agentSlots[i].active && key.equalsIgnoreCase(agentSlots[i].name)) {
       agentSlots[i].state = st;
       agentSlots[i].updatedMs = now;
       recomputeResolvedState();
@@ -143,7 +159,7 @@ void updateAgentSlot(const String& agentName, SignalState st) {
   // 2. Sinon, utilise la première case libre
   for (int i = 0; i < MAX_AGENTS; i++) {
     if (!agentSlots[i].active) {
-      agentName.toCharArray(agentSlots[i].name, sizeof(agentSlots[i].name));
+      key.toCharArray(agentSlots[i].name, sizeof(agentSlots[i].name));
       agentSlots[i].state = st;
       agentSlots[i].updatedMs = now;
       agentSlots[i].active = true;
@@ -152,12 +168,14 @@ void updateAgentSlot(const String& agentName, SignalState st) {
     }
   }
 
-  // 3. Tableau plein (rare) : remplace la case la plus ancienne
+  // 3. Tableau plein (rare) : remplace la case la plus ancienne (compatible rollover millis() 49,7 j)
   int oldest = 0;
   for (int i = 1; i < MAX_AGENTS; i++) {
-    if (agentSlots[i].updatedMs < agentSlots[oldest].updatedMs) oldest = i;
+    if ((now - agentSlots[i].updatedMs) > (now - agentSlots[oldest].updatedMs)) {
+      oldest = i;
+    }
   }
-  agentName.toCharArray(agentSlots[oldest].name, sizeof(agentSlots[oldest].name));
+  key.toCharArray(agentSlots[oldest].name, sizeof(agentSlots[oldest].name));
   agentSlots[oldest].state = st;
   agentSlots[oldest].updatedMs = now;
   recomputeResolvedState();
@@ -235,7 +253,17 @@ void handleCommand(String rawCmd) {
   }
 
   if (rawCmd.startsWith("BRIGHT:")) {
-    int val = constrain(rawCmd.substring(7).toInt(), 5, 255);
+    String numStr = rawCmd.substring(7);
+    numStr.trim();
+    bool validNum = numStr.length() > 0;
+    for (unsigned int i = 0; i < numStr.length(); i++) {
+      if (numStr[i] < '0' || numStr[i] > '9') { validNum = false; break; }
+    }
+    if (!validNum) {
+      Serial.println("ERR BRIGHT");
+      return;
+    }
+    int val = constrain(numStr.toInt(), 5, 255);
     globalBrightness = (uint8_t)val;
     strip.setBrightness(globalBrightness);
     Serial.printf("OK BRIGHT:%d\n", globalBrightness);
@@ -247,8 +275,10 @@ void handleCommand(String rawCmd) {
   if (colonIdx > 0) {
     String agent = rawCmd.substring(0, colonIdx);
     String color = rawCmd.substring(colonIdx + 1);
+    agent.trim();
+    color.trim();
     SignalState parsed;
-    if (parseColorState(color, parsed)) {
+    if (agent.length() > 0 && parseColorState(color, parsed)) {
       updateAgentSlot(agent, parsed);
       Serial.printf("OK %s:%s -> %s\n", agent.c_str(), color.c_str(), stateToStr(resolvedState));
       return;
@@ -285,7 +315,14 @@ class PWorksServerCallbacks : public BLEServerCallbacks {
 class PWorksCharCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* pCharacteristic) override {
     String value = pCharacteristic->getValue().c_str();
-    if (value.length() > 0) handleCommand(value);
+    if (value.length() > 0) {
+      uint8_t head = bleQueueHead;
+      uint8_t next = (head + 1) & (BLE_QUEUE_SIZE - 1);
+      if (next != bleQueueTail) {
+        value.toCharArray(bleCmdQueue[head], sizeof(bleCmdQueue[0]));
+        bleQueueHead = next;
+      }
+    }
   }
 };
 
@@ -351,14 +388,14 @@ void updateLEDAnimation() {
 
   switch (st) {
     case STATE_RED: {
-      // Respiration lente (~2,4 s par cycle, 28 % -> 100 %)
-      float wave = 0.5f * (1.0f + sinf((now / 2400.0f) * 2.0f * PI));
+      // Respiration lente (~2,4 s par cycle, 28 % -> 100 %) — modulo entier avant float (zéro saccade après >10 j d'uptime)
+      float wave = 0.5f * (1.0f + sinf(((now % 2400UL) / 2400.0f) * 2.0f * (float)PI));
       setSingleLight(LED_INDEX_RED, 255, 18, 8, 0.28f + 0.72f * wave);
       break;
     }
     case STATE_ORANGE: {
       // Pulsation ambre douce (~1,3 s par cycle, attire l'œil gentiment)
-      float wave = 0.5f * (1.0f + sinf((now / 1300.0f) * 2.0f * PI));
+      float wave = 0.5f * (1.0f + sinf(((now % 1300UL) / 1300.0f) * 2.0f * (float)PI));
       setSingleLight(LED_INDEX_ORANGE, 255, 92, 0, 0.22f + 0.78f * wave);
       break;
     }
@@ -379,16 +416,21 @@ void updateLEDAnimation() {
 // 6. SETUP & LOOP
 // ============================================================================
 void setup() {
-  Serial.begin(115200);
-  delay(250);
-  Serial.println("\n=== P / WORKS 02 — Plug & Play Multi-Agents ===");
-
-  for (int i = 0; i < MAX_AGENTS; i++) agentSlots[i].active = false;
-
+  // Extinction immédiate des WS2812B dès la 1re milliseconde sous tension
   strip.begin();
   strip.setBrightness(globalBrightness);
   strip.clear();
   strip.show();
+
+  Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+  // Évite que Serial.print() ne bloque loop() 100 ms si aucun terminal ne lit le port USB CDC
+  Serial.setTxTimeoutMs(2);
+#endif
+  delay(250);
+  Serial.println("\n=== P / WORKS 02 — Plug & Play Multi-Agents ===");
+
+  for (int i = 0; i < MAX_AGENTS; i++) agentSlots[i].active = false;
 
   playStartupCascade();
   resolvedState = STATE_GREEN;
@@ -409,6 +451,13 @@ void loop() {
     } else if (serialBuffer.length() < 64) {
       serialBuffer += c;
     }
+  }
+
+  // 1b. Exécution dans loop() des ordres reçus par Bluetooth BLE (zéro data race FreeRTOS)
+  while (bleQueueTail != bleQueueHead) {
+    String cmd = String(bleCmdQueue[bleQueueTail]);
+    bleQueueTail = (bleQueueTail + 1) & (BLE_QUEUE_SIZE - 1);
+    handleCommand(cmd);
   }
 
   // 2. Relance BLE après déconnexion éventuelle
