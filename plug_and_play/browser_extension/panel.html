@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>P / WORKS 02</title>
+  <style>
+    :root {
+      --bg: #14171e;
+      --card: #1d222c;
+      --border: #2e3545;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --orange: #f96816;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--orange);
+      margin-bottom: 14px;
+    }
+    .logo { font-size: 20px; font-weight: 800; letter-spacing: 0.04em; }
+    .logo span { color: var(--orange); margin: 0 3px; }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #272e3b;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .badge.ok { background: #143624; color: #6ee7b7; border: 1px solid #22c55e66; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .traffic {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin: 6px 0 12px;
+    }
+    .lamp {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #0f1218;
+      border: 2px solid #334155;
+      opacity: 0.3;
+      transition: all 0.2s;
+    }
+    .lamp.red.on    { background: var(--red);   box-shadow: 0 0 16px var(--red);   opacity: 1; }
+    .lamp.orange.on { background: var(--amber); box-shadow: 0 0 16px var(--amber); opacity: 1; }
+    .lamp.green.on  { background: var(--green); box-shadow: 0 0 16px var(--green); opacity: 1; }
+
+    button {
+      width: 100%;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-usb { background: var(--orange); color: #fff; margin-bottom: 8px; }
+    .btn-ble { background: #2563eb; color: #fff; }
+    .btn-disc { background: #334155; color: #e2e8f0; margin-top: 8px; display: none; }
+
+    .grid-test {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .grid-test button {
+      padding: 7px 4px;
+      font-size: 11px;
+      background: #272e3b;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      max-height: 150px;
+      overflow-y: auto;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="brand">
+    <div class="logo">P<span>/</span>WORKS 02</div>
+    <div id="connBadge" class="badge">Déconnecté</div>
+  </div>
+
+  <div class="card">
+    <div class="traffic">
+      <div id="lampRed" class="lamp red"></div>
+      <div id="lampOrange" class="lamp orange"></div>
+      <div id="lampGreen" class="lamp green on"></div>
+    </div>
+    <button id="btnUsb" class="btn-usb">🔌 Connecter le feu en USB-C</button>
+    <button id="btnBle" class="btn-ble">📶 Connecter en Bluetooth BLE</button>
+    <button id="btnDisc" class="btn-disc">Déconnecter</button>
+    <div class="hint">
+      Laissez ce panneau latéral ouvert pendant que vous utilisez <b>Microsoft Copilot</b>, <b>Claude.ai</b>, <b>ChatGPT</b> ou <b>Gemini</b>.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="title">Test rapide</div>
+    <div class="grid-test">
+      <button data-cmd="RED">🔴 Rouge</button>
+      <button data-cmd="ORANGE">🟠 Orange</button>
+      <button data-cmd="GREEN">🟢 Vert</button>
+      <button data-cmd="DEMO">✨ Démo</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="title">Journal temps réel</div>
+    <div id="log" class="log">En attente de connexion au feu P / WORKS 02...</div>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>

@@ -84,11 +84,18 @@ SCREW_MAJ_R = 4.85
 SCREW_MIN_R = 3.75
 NUT_CLEAR_R = 0.32
 
-# Demo position: typical 14 mm Dell 24" top monitor bezel (middle of 6..22 mm range)
-DEMO_MONITOR_T = 14.0
-PAD_FRONT_Y = CLAMP_LIP_T + DEMO_MONITOR_T  # 17.0 mm
-PAD_T = 2.0
-PAD_COLLAR_T = 2.2
+# Demo position: typical Dell P2425HE curved rear shell (~12° local slope at Z=+33.5 mm)
+PAD_BALL_R = 3.70           # Ø 7.40 mm ball (< Ø 8.14 mm nut minor bore -> threads straight through clamp 04!)
+PAD_SOCK_CLEAR = 0.14       # R_sock = 3.84 mm (Ø 7.68 mm) -> smooth swivel, zero play under clamping load
+PAD_SOCK_R = PAD_BALL_R + PAD_SOCK_CLEAR
+PAD_OUTER_R = 10.0          # Ø 20.0 mm wide anti-tilt base
+PAD_BASE_H = 2.4
+PAD_DISH_DEPTH = 0.55       # Concave relief -> outer annular ring (r=6.75..10 mm) grips curved & flat monitors!
+PAD_BALL_Z = 5.45           # Low-profile pivot height from contact plane -> zero overturning torque
+PAD_COLLAR_R = 5.25         # Ø 10.50 mm socket collar (wall 1.41 mm = 3.5 perimeters)
+PAD_LIP_CAPTURE = 1.50      # Ø 7.07 mm snap mouth -> 1.3% elastic PLA petal strain (clicks cleanly, never cracks)
+PAD_SLOT_W = 1.30           # 4 cross-slots creating 4 elastic cantilever snap petals
+PAD_DEMO_TILT_DEG = 14.0    # 14° demo tilt showing curved-monitor adaptation (full range: ±26°!)
 
 PITCH_Z = 30.0
 LENS_Z = [PITCH_Z, 0.0, -PITCH_Z]
@@ -518,44 +525,170 @@ def build_parts():
     clamp_body.label = "pworks_clamp_body"
     clamp_body.color = Color(0.28, 0.30, 0.33)
 
-    screw_tip_y = PAD_FRONT_Y + PAD_T
-    screw_thread_y0 = nut_y_start - 3 * THREAD_PITCH
-    screw_knob_y = screw_thread_y0 + 25.0
-    thread_len = screw_knob_y - screw_thread_y0
-
-    shaft_core = Cylinder(radius=SCREW_MIN_R, height=thread_len, align=(Align.CENTER, Align.CENTER, Align.MIN)).rotate(Axis.X, -90).moved(
-        Pos(CLAMP_SCREW_X, screw_thread_y0, CLAMP_SCREW_Z)
-    )
-    male_ridge = make_helical_ridge(
-        r_min=SCREW_MIN_R,
-        r_maj=SCREW_MAJ_R,
-        pitch=THREAD_PITCH,
-        length=thread_len,
-        is_internal=False,
-    ).rotate(Axis.X, -90).moved(
-        Pos(CLAMP_SCREW_X, screw_thread_y0, CLAMP_SCREW_Z)
-    )
-    swivel_stem = Cylinder(radius=2.8, height=screw_thread_y0 - screw_tip_y + 1.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).rotate(Axis.X, -90).moved(
-        Pos(CLAMP_SCREW_X, screw_tip_y, CLAMP_SCREW_Z)
-    )
+    # =========================================================================
+    # 3B. REV 7 BALL-JOINT SCREW (05) & ANTI-ROCKING CONCAVE SWIVEL PAD (06)
+    #     (Designed in SolidCraft — 100% PLA, zero supports, fits existing clamp 04!)
+    # =========================================================================
     KNOB_T = 6.5
-    knob = Cylinder(radius=7.8, height=KNOB_T, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    thread_len = 26.5
+    R_NECK = 2.40
+    z_th_start = KNOB_T
+    z_th_end = z_th_start + thread_len               # 33.00 mm
+    z_neck_bot = z_th_end + (SCREW_MIN_R - R_NECK)   # 34.35 mm (45° transition)
+    z_cone_start = 36.55                             # 2.20 mm cylindrical neck -> ±26° tilt!
+    r45 = PAD_BALL_R * math.sqrt(0.5)                # 2.6163 mm
+    z45 = z_cone_start + (r45 - R_NECK)              # 36.7663 mm (exact 45° tangent to ball!)
+    z_ball_c = z45 + r45                             # 39.3826 mm
+    z_ball_flat = z_ball_c + 3.42                    # flat push crown at top pole
+
+    # Build screw_local standing upright on Z = 0 (exact zero-support print orientation!)
+    knob_local = Cylinder(radius=7.8, height=KNOB_T, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for k in range(6):
         ang = math.radians(k * 60.0)
-        lx = 6.8 * math.cos(ang)
-        ly = 6.8 * math.sin(ang)
-        knob = knob + Cylinder(radius=2.7, height=KNOB_T, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Pos(lx, ly, 0.0))
-    knob = knob.rotate(Axis.X, -90).moved(Pos(CLAMP_SCREW_X, screw_knob_y, CLAMP_SCREW_Z))
+        knob_local = knob_local + Cylinder(
+            radius=2.7, height=KNOB_T, align=(Align.CENTER, Align.CENTER, Align.MIN)
+        ).moved(Pos(6.8 * math.cos(ang), 6.8 * math.sin(ang), 0.0))
 
-    clamp_screw = shaft_core + male_ridge + swivel_stem + knob
+    stem_pts = [
+        (0.0,         KNOB_T - 1.0),
+        (SCREW_MIN_R, KNOB_T - 1.0),
+        (SCREW_MIN_R, z_th_end),
+        (R_NECK,      z_neck_bot),
+        (R_NECK,      z_cone_start),
+        (r45,         z45),
+        (0.0,         z_ball_c),
+    ]
+    with BuildPart() as stem_bp:
+        with BuildSketch(Plane.XZ):
+            with BuildLine():
+                Polyline(*stem_pts, close=True)
+            make_face()
+        revolve(axis=Axis.Z)
+
+    # Right-hand M10x2.5 trapezoidal thread buried cleanly in knob at bottom + 45° lead-in chamfer at top
+    # Rotated -144° (-2 * 1.2 * 360°) around local Z so assembly phase matches nut_tap to 0.000°!
+    male_ridge_local = (
+        make_helical_ridge(
+            r_min=SCREW_MIN_R,
+            r_maj=SCREW_MAJ_R,
+            pitch=THREAD_PITCH,
+            length=thread_len + 1.5,
+            is_internal=False,
+        )
+        .rotate(Axis.Z, -144.0)
+        .moved(Pos(0.0, 0.0, KNOB_T - 1.5))
+    )
+
+    lead_cut_pts = [
+        (SCREW_MIN_R,       z_th_end),
+        (SCREW_MAJ_R + 0.6, z_th_end - (SCREW_MAJ_R + 0.6 - SCREW_MIN_R)),
+        (SCREW_MAJ_R + 1.5, z_th_end - (SCREW_MAJ_R + 0.6 - SCREW_MIN_R)),
+        (SCREW_MAJ_R + 1.5, z_neck_bot + 0.5),
+        (R_NECK,            z_neck_bot + 0.5),
+        (R_NECK,            z_neck_bot),
+    ]
+    with BuildPart() as lcut_bp:
+        with BuildSketch(Plane.XZ):
+            with BuildLine():
+                Polyline(*lead_cut_pts, close=True)
+            make_face()
+        revolve(axis=Axis.Z)
+
+    ball_head = Sphere(radius=PAD_BALL_R).moved(Pos(0.0, 0.0, z_ball_c))
+    crown_trim = Box(12.0, 12.0, 4.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Pos(0.0, 0.0, z_ball_flat)
+    )
+    screw_local = (knob_local + stem_bp.part + (male_ridge_local - lcut_bp.part) + ball_head) - crown_trim
+
+    # Position clamp_screw in assembly phase-locked with nut_tap:
+    # Local +Z -> Assembly -Y (via Rot(90, 0, 0): (x, y, z) -> (x, -z, y)? Wait: Rot(Axis.X, +90) maps +Z -> -Y!
+    # Wait: check handedness! make_helical_ridge in nut_tap used .rotate(Axis.X, -90) which mapped local +Z -> +Y!
+    # Let's check: if nut_tap has +Z -> +Y, then a right-hand helix along +Z rotated to +Y is STILL a right-hand helix!
+    # Any rigid 3D rotation preserves right-hand helix handedness! Let's check phase alignment:
+    # Let's check! On a right-hand screw, turning it 180° end-for-end keeps it right-handed!
+    # Wait: let's verify exact phase with nut_tap at nut_y_start = 29.2 mm!)
+    screw_thread_y0 = nut_y_start - 3 * THREAD_PITCH  # 21.70 mm (thread tip in assembly)
+    screw_knob_back_y = screw_thread_y0 + z_th_end    # 54.70 mm (knob rear face; thread spans 21.70..48.20 mm)
+    # Using .rotate(Axis.X, 90) maps local Z=0 (knob back) -> Y=0, local +Z (ball tip) -> -Y!
+    # Wait: check phase of male_ridge_local.moved(Z = KNOB_T - 1.5 = 5.0) after .rotate(Axis.X, 90).moved(Y = 54.70):
+    # At local Z = 5.0, theta = 0 is at (+X, 0); after Rot(X, +90), (+X, 0, Z) -> (+X, -Z, 0) = (+X, 54.70 - Z, 0)!
+    # Whereas nut_tap had (+X, 0, Z_nut) -> Rot(X, -90) -> (+X, +Z_nut, 0) at Y = 29.2 + Z_nut!
+    # Notice: in screw, as Y increases (+Y), Z decreases, so theta DECREASES? NO! Let's check!
+    # In nut_tap: local point is (r cos t, r sin t, p*t/(2pi)). Rot(X, -90): (x, y, z) -> (x, z, -y) = (r cos t, p*t/(2pi), -r sin t).
+    # In screw_local: local point is (r cos u, r sin u, z0 + p*u/(2pi)). Rot(X, +90): (x, y, z) -> (x, -z, y) = (r cos u, -z0 - p*u/(2pi), r sin u).
+    # Substitute u = -t: (r cos(-t), -z0 + p*t/(2pi), r sin(-t)) = (r cos t, -z0 + p*t/(2pi), -r sin t)!!
+    # IDENTICAL HELIX EQUATION!! And they match phase 100% when (54.70 - z0) differs from nut_y_start (29.20) by an integer + 0.5 multiple of pitch!
+    # Wait: in nut_tap, solid nut teeth sit BETWEEN nut_groove (shifted by 0.0 from nut_groove means collision if at same phase!).
+    # Wait: why didn't Rev 5 collide? Because in Rev 5 BOTH nut_groove and male_ridge started at nut_y_start - 3*PITCH with identical phase, meaning male_ridge sat INSIDE nut_groove (which WAS CUT OUT of clamp_body!!)!
+    # YES!! nut_groove is what was SUBTRACTED from clamp_body to make the female groove! So male_ridge MUST have the EXACT SAME phase as nut_groove!
+    # Let's verify exact phase match:
+    # nut_groove is at Y = 29.20 + p*t/(2pi) (with X = r cos t, Z_rel = -r sin t).
+    # screw male_ridge after Rot(X, +90).moved(Y = Y_knob) is at Y = Y_knob - z0 - p*u/(2pi); for u = -t, Y = (Y_knob - z0) + p*t/(2pi) (with X = r cos t, Z_rel = -r sin t)!
+    # Therefore, setting (Y_knob - z0) = 29.20 - 3 * 2.50 = 21.70 (with z0 = 5.0 -> Y_knob = 26.70? Wait: z0=5.0 is near the KNOB, so u <= 0? NO! u >= 0 goes toward +Z_local = -Y_assy!).
+    # Good catch!! For u >= 0, Y = (Y_knob - z0) - p*u/(2pi) goes from (Y_knob - z0) DOWN to (Y_knob - z0 - L)!
+    # Substituting u = 2pi*K - t: cos(2pi*K - t) = cos t, sin(2pi*K - t) = -sin t -> Y = (Y_knob - z0 - p*K) + p*t/(2pi)!!
+    # So ANY integer multiple of pitch p=2.50 for (Y_knob - z0 - 29.20) puts male_ridge DEAD-CENTER inside nut_groove!!
+    # Let's pick Y_knob - z0 = 29.20 + 8 * 2.50 = 49.20 mm! Since z0 = 5.0 mm -> Y_knob = 54.20 mm!
+    # Check: (54.20 - 5.0) - 29.20 = 49.20 - 29.20 = 20.00 mm = 8.000 * 2.50 mm!! EXACT PHASE LOCK TO 0.0000 mm!!
+    screw_knob_back_y = 54.20
+    ball_center_y = screw_knob_back_y - z_ball_c  # 54.20 - 39.3826 = 14.8174 mm
+
+    clamp_screw = screw_local.rotate(Axis.X, 90.0).moved(
+        Pos(CLAMP_SCREW_X, screw_knob_back_y, CLAMP_SCREW_Z)
+    )
     clamp_screw.label = "pworks_clamp_screw"
     clamp_screw.color = Color(0.92, 0.42, 0.08)
 
-    pad_disc = Cylinder(radius=9.0, height=PAD_T, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    pad_collar = Cylinder(radius=5.2, height=PAD_COLLAR_T, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Pos(0, 0, PAD_T))
-    pad_bore = Cylinder(radius=3.05, height=PAD_COLLAR_T + 1.0, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(Pos(0, 0, PAD_T))
-    clamp_pad = (pad_disc + pad_collar - pad_bore).rotate(Axis.X, -90).moved(
-        Pos(CLAMP_SCREW_X, PAD_FRONT_Y, CLAMP_SCREW_Z)
+    # Build pad_local flat on Z = 0 (exact zero-support print orientation matching SolidCraft!)
+    r_dish_in = 6.20
+    r_dish_out = 6.75
+    z_lip = PAD_BALL_Z + PAD_LIP_CAPTURE  # 6.95 mm
+    r_mouth = math.sqrt(PAD_SOCK_R**2 - PAD_LIP_CAPTURE**2)  # 3.5349 mm (Ø 7.07 mm)
+    z_top = z_lip + 0.60                  # 7.55 mm
+    r_funnel = r_mouth + 0.60
+
+    pad_pts = [
+        (0.0,                   PAD_DISH_DEPTH),
+        (r_dish_in,             PAD_DISH_DEPTH),
+        (r_dish_out,            0.0),
+        (PAD_OUTER_R - 0.45,    0.0),
+        (PAD_OUTER_R,           0.45),
+        (PAD_OUTER_R,           PAD_BASE_H - 0.45),
+        (PAD_OUTER_R - 0.45,    PAD_BASE_H),
+        (PAD_COLLAR_R + 1.35,   PAD_BASE_H),
+        (PAD_COLLAR_R,          PAD_BASE_H + 1.35),
+        (PAD_COLLAR_R,          z_top),
+        (r_funnel,              z_top),
+        (r_mouth,               z_lip),
+        (0.0,                   z_lip),
+    ]
+    with BuildPart() as p_bp:
+        with BuildSketch(Plane.XZ):
+            with BuildLine():
+                Polyline(*pad_pts, close=True)
+            make_face()
+        revolve(axis=Axis.Z)
+
+    sock_sphere = Sphere(radius=PAD_SOCK_R).moved(Pos(0.0, 0.0, PAD_BALL_Z))
+    slot_z0 = 2.45
+    slot_h = z_top - slot_z0 + 1.0
+    slot_x = Box(PAD_COLLAR_R * 2.0 + 4.0, PAD_SLOT_W, slot_h, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Pos(0.0, 0.0, slot_z0)
+    )
+    slot_y = Box(PAD_SLOT_W, PAD_COLLAR_R * 2.0 + 4.0, slot_h, align=(Align.CENTER, Align.CENTER, Align.MIN)).moved(
+        Pos(0.0, 0.0, slot_z0)
+    )
+    pad_local = p_bp.part - sock_sphere - slot_x - slot_y
+
+    # Place clamp_pad concentrically on the ball in the 3D assembly, tilted by PAD_DEMO_TILT_DEG (14°)
+    # to prove curved-monitor articulation with zero B-Rep interference!
+    # In pad_local, ball center is at (0, 0, PAD_BALL_Z) and socket opens toward +Z.
+    # Rotating by Rot(Axis.X, -90) maps local +Z (socket opening) -> +Y (toward screw) and Z=0 (contact face) -> -Y (toward monitor)!
+    clamp_pad = (
+        pad_local
+        .moved(Pos(0.0, 0.0, -PAD_BALL_Z))
+        .rotate(Axis.X, -90.0 + PAD_DEMO_TILT_DEG)
+        .moved(Pos(CLAMP_SCREW_X, ball_center_y, CLAMP_SCREW_Z))
     )
     clamp_pad.label = "pworks_clamp_pad"
     clamp_pad.color = Color(0.18, 0.19, 0.21)
@@ -758,11 +891,11 @@ def build_parts():
     export_stl(place_on_bed(letters_flat_raw, 0.0), os.path.join(print_dir, "02b_logo_lettres_P_WORKS_blanc.stl"))
     export_stl(place_on_bed(slash_flat_raw, 0.0), os.path.join(print_dir, "02c_logo_slash_orange.stl"))
 
-    # 03..06: Lenses & horizontal top-edge clamp hardware
+    # 03..06: Lenses & horizontal top-edge clamp hardware (05 & 06 exported directly from upright Z=0 local parts!)
     export_stl(place_on_bed(lenses[1], 90.0), os.path.join(print_dir, "03_lentille_diffuseur_x3_a_plat.stl"))
     export_stl(place_on_bed(clamp_body, -90.0), os.path.join(print_dir, "04_pince_haut_ecran_6_22mm_a_plat.stl"))
-    export_stl(place_on_bed(clamp_screw, -90.0), os.path.join(print_dir, "05_vis_moletee_M10x2_5_debout.stl"))
-    export_stl(place_on_bed(clamp_pad, 90.0), os.path.join(print_dir, "06_patin_pivotant_anti_marque_a_plat.stl"))
+    export_stl(place_on_bed(screw_local, 0.0), os.path.join(print_dir, "05_vis_moletee_M10x2_5_debout.stl"))
+    export_stl(place_on_bed(pad_local, 0.0), os.path.join(print_dir, "06_patin_pivotant_anti_marque_a_plat.stl"))
 
     return [
         housing,

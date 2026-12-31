@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "P / WORKS 02 — Feu de Signalisation IA",
+  "version": "1.0.0",
+  "description": "Pilote votre feu P / WORKS 02 (USB-C Web Serial ou Bluetooth BLE) en direct depuis Microsoft Copilot, M365 Copilot, Claude.ai, ChatGPT et Gemini.",
+  "permissions": [
+    "sidePanel",
+    "tabs"
+  ],
+  "action": {
+    "default_title": "Ouvrir le panneau P / WORKS 02"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://copilot.microsoft.com/*",
+        "https://m365.cloud.microsoft/*",
+        "https://copilot.cloud.microsoft/*",
+        "https://www.office.com/*",
+        "https://claude.ai/*",
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

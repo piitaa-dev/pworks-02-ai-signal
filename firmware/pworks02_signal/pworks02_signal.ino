@@ -38,10 +38,14 @@
 
 #include <Arduino.h>
 #include <Adafruit_NeoPixel.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 4
+  #include <BLE.h>
+#else
+  #include <BLEDevice.h>
+  #include <BLEServer.h>
+  #include <BLEUtils.h>
+  #include <BLE2902.h>
+#endif
 #include <math.h>
 
 // ============================================================================
@@ -50,8 +54,8 @@
 #define LED_PIN           4    // Broche DATA reliée via la résistance 330 Ω
 #define NUM_LEDS          3    // Nombre total de LEDs WS2812B
 
-// Ordre de câblage dans le boîtier (du bas vers le haut, le plus court depuis l'ESP32).
-// Si tu as soudé du HAUT vers le BAS, inverse simplement 0 et 2 ci-dessous !
+// Ordre de câblage dans le boîtier (du BAS vers le HAUT : LED 0 = Bas Vert, LED 1 = Milieu Orange, LED 2 = Haut Rouge).
+// Si tu soudes un autre boîtier du HAUT vers le BAS, inverse simplement 0 et 2 ci-dessous !
 #define LED_INDEX_GREEN   0    // Feu du BAS    (Vert)
 #define LED_INDEX_ORANGE  1    // Feu du MILIEU (Orange)
 #define LED_INDEX_RED     2    // Feu du HAUT   (Rouge)
@@ -300,8 +304,66 @@ void handleCommand(String rawCmd) {
 }
 
 // ============================================================================
-// 4. BLUETOOTH LOW ENERGY (optionnel, reste actif en parallèle de l'USB-C)
+// 4. BLUETOOTH LOW ENERGY (compatible ESP32 Core 2.x / 3.x ET Core 4.0+ !)
 // ============================================================================
+void enqueueBleCommand(const String& value) {
+  if (value.length() > 0) {
+    uint8_t head = bleQueueHead;
+    uint8_t next = (head + 1) & (BLE_QUEUE_SIZE - 1);
+    if (next != bleQueueTail) {
+      value.toCharArray(bleCmdQueue[head], sizeof(bleCmdQueue[0]));
+      bleQueueHead = next;
+    }
+  }
+}
+
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 4
+static BLEServer pworksBleServer;
+static BLECharacteristic pworksBleChar;
+
+void onBleConnect4(BLEServer server, const BLEConnInfo &conn) {
+  (void)server;
+  (void)conn;
+  bleClientConnected = true;
+}
+
+void onBleDisconnect4(BLEServer server, const BLEConnInfo &conn, uint8_t reason) {
+  (void)server;
+  (void)conn;
+  (void)reason;
+  bleClientConnected = false;
+  bleNeedsRestartAdv = true;
+}
+
+void initBluetooth() {
+  static const BLEUUID svcUuid(SERVICE_UUID);
+  static const BLEUUID chrUuid(CHAR_UUID);
+  if (!BLE.begin(BLE_DEVICE_NAME)) return;
+  pworksBleServer = BLE.createServer();
+  if (!pworksBleServer) return;
+  pworksBleServer.onConnect(onBleConnect4);
+  pworksBleServer.onDisconnect(onBleDisconnect4);
+
+  BLEService svc = pworksBleServer.createService(svcUuid);
+  if (!svc) return;
+  pworksBleChar = svc.createCharacteristic(
+    chrUuid,
+    BLEProperty::Read | BLEProperty::Write | BLEProperty::WriteNR,
+    BLEPermission::ReadWriteOpen
+  );
+  if (!pworksBleChar) return;
+  pworksBleChar.setValue("GREEN");
+  pworksBleChar.onWrite([](BLECharacteristic c, const BLEConnInfo &conn) {
+    (void)conn;
+    enqueueBleCommand(c.getStringValue());
+  });
+
+  if (!pworksBleServer.start()) return;
+  BLEAdvertising adv = BLE.getAdvertising();
+  adv.addServiceUUID(svcUuid);
+  adv.start();
+}
+#else
 class PWorksServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* pServer) override {
     bleClientConnected = true;
@@ -315,14 +377,7 @@ class PWorksServerCallbacks : public BLEServerCallbacks {
 class PWorksCharCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* pCharacteristic) override {
     String value = pCharacteristic->getValue().c_str();
-    if (value.length() > 0) {
-      uint8_t head = bleQueueHead;
-      uint8_t next = (head + 1) & (BLE_QUEUE_SIZE - 1);
-      if (next != bleQueueTail) {
-        value.toCharArray(bleCmdQueue[head], sizeof(bleCmdQueue[0]));
-        bleQueueHead = next;
-      }
-    }
+    enqueueBleCommand(value);
   }
 };
 
@@ -346,6 +401,7 @@ void initBluetooth() {
   pAdvertising->setScanResponse(true);
   BLEDevice::startAdvertising();
 }
+#endif
 
 // ============================================================================
 // 5. EFFETS LUMINEUX FLUIDES (50 FPS, non-bloquants)
@@ -464,7 +520,11 @@ void loop() {
   if (bleNeedsRestartAdv) {
     bleNeedsRestartAdv = false;
     delay(200);
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 4
+    if (pworksBleServer) pworksBleServer.startAdvertising();
+#else
     BLEDevice::startAdvertising();
+#endif
   }
 
   // 3. Timeout de sécurité multi-agents (10 min)
